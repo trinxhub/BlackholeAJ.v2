@@ -1,0 +1,590 @@
+-- Full LocalScript with fourth switch "Anti FPS Devourer" and new label "Settings" 10 px under it,
+-- text "Settings" same font size as the "Main" label, positioned 5 px from left edge of the GUI frame
+
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local HttpService = game:GetService("HttpService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Workspace = workspace
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AllButtonsGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+local AJ_GUI_ATTR = "AJPrioGuiPosition"
+local AJ_GUI_VISIBLE_ATTR = "AJPrioGuiVisible"
+
+local function savePopupState(pos, visible)
+    if pos and pos.X and pos.Y then
+      local posData = {XScale = pos.X.Scale, XOffset = pos.X.Offset, YScale = pos.Y.Scale, YOffset = pos.Y.Offset}
+      Player:SetAttribute(AJ_GUI_ATTR, HttpService:JSONEncode(posData))
+    end
+    Player:SetAttribute(AJ_GUI_VISIBLE_ATTR, visible and true or false)
+end
+
+local function loadPopupState()
+    local posStr = Player:GetAttribute(AJ_GUI_ATTR)
+    local visible = Player:GetAttribute(AJ_GUI_VISIBLE_ATTR)
+    if posStr then
+        local success, posData = pcall(function() return HttpService:JSONDecode(posStr) end)
+        if success and posData and type(posData.XScale)=="number" and type(posData.XOffset)=="number" and type(posData.YScale)=="number" and type(posData.YOffset)=="number" then
+            return UDim2.new(posData.XScale, posData.XOffset, posData.YScale, posData.YOffset), visible==true
+        end
+    end
+    return UDim2.new(0.5, -355/2, 0.5, -462/2), false
+end
+
+local function createButton(name, text, sizeX, sizeY, posX, posY, positionFromBottom, fontColor, fontSize, hasCircle, circleSize, circleOffset, onClick)
+    local button=Instance.new("TextButton")
+    button.Name=name
+    button.Parent=ScreenGui
+    button.Size=UDim2.new(0,sizeX,0,sizeY)
+    button.Position=positionFromBottom and UDim2.new(1,-posX-sizeX,1,-posY-sizeY) or UDim2.new(1,-posX-sizeX,0,posY)
+    button.AnchorPoint=Vector2.new(0,0)
+    button.BackgroundColor3=Color3.new(0,0,0)
+    button.BorderSizePixel=0
+    button.Font=Enum.Font.SourceSansBold
+    button.Text=text
+    button.TextColor3=fontColor
+    button.TextSize=fontSize
+    button.AutoButtonColor=true
+    local uiCorner=Instance.new("UICorner")
+    uiCorner.CornerRadius=UDim.new(0,10)
+    uiCorner.Parent=button
+    if hasCircle and circleSize and circleOffset then
+        local circle=Instance.new("Frame")
+        circle.Name="CircleIndicator"
+        circle.Parent=button
+        circle.Size=UDim2.new(0,circleSize,0,circleSize)
+        circle.Position=UDim2.new(1,-circleSize-circleOffset,0.5,-circleSize/2)
+        circle.BackgroundColor3=fontColor
+        circle.AnchorPoint=Vector2.new(0,0)
+        local circleCorner=Instance.new("UICorner")
+        circleCorner.CornerRadius=UDim.new(1,0)
+        circleCorner.Parent=circle
+    end
+    if onClick then button.MouseButton1Click:Connect(onClick) end
+    return button
+end
+
+-- Buttons
+createButton("StartJoinerButton","Start Joiner",205,62,21,354,false,Color3.fromRGB(255,0,0),18,false)
+local ajPrioButton=createButton("AJPrioButton","AJ Prio",205,62,21,102,true,Color3.fromRGB(255,0,0),18,false)
+createButton("APIConnectedButton","API Connected",205,62,21,28,true,Color3.fromRGB(0,255,0),16,true,17,16)
+createButton("RejoinButton","Rejoin",130,38,21,285,true,Color3.fromRGB(255,0,0),15,false,nil,nil,function()
+    local teleportEvent=Player:FindFirstChild("TeleportInIt") or Player.PlayerGui:FindFirstChild("TeleportInIt")
+    if teleportEvent and teleportEvent:IsA("RemoteEvent") then teleportEvent:FireServer() end
+    TeleportService:Teleport(game.PlaceId, Player)
+end)
+createButton("LeaveButton","Leave",130,38,21,230,true,Color3.fromRGB(255,0,0),15,false,nil,nil,function()
+    task.spawn(function() game:Shutdown() end)
+end)
+
+-- Popup Frame
+local popup=Instance.new("Frame")
+popup.Name="AJPrioPopup"
+popup.Size=UDim2.new(0,355,0,492) -- increased height for new label
+local startPos,_=loadPopupState()
+popup.Position=startPos
+popup.Visible=false
+popup.BackgroundColor3=Color3.new(0,0,0)
+popup.BorderSizePixel=0
+popup.Parent=ScreenGui
+
+local label=Instance.new("TextLabel")
+label.Name="TitleLabel"
+label.Parent=popup
+label.BackgroundTransparency=1
+label.Position=UDim2.new(0,8,0,4)
+label.Size=UDim2.new(0,240,0,32)
+label.Font=Enum.Font.SourceSansBold
+label.Text="Blackhole AJ Prio"
+label.TextSize=21
+label.TextColor3=Color3.fromRGB(255,0,0)
+label.TextXAlignment=Enum.TextXAlignment.Left
+label.TextYAlignment=Enum.TextYAlignment.Top
+
+local closeBtn=Instance.new("TextButton")
+closeBtn.Name="CloseBtn"
+closeBtn.Parent=popup
+closeBtn.Size=UDim2.new(0,25,0,25)
+closeBtn.Position=UDim2.new(1,-29,0,4)
+closeBtn.BackgroundColor3=Color3.fromRGB(255,0,0)
+closeBtn.BorderSizePixel=0
+closeBtn.Font=Enum.Font.SourceSansBold
+closeBtn.Text="-"
+closeBtn.TextColor3=Color3.new(1,1,1)
+closeBtn.TextSize=22
+
+local dragging,dragStart=false,nil
+local dragStartPos=nil
+popup.Active=true
+popup.Draggable=false
+
+popup.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        dragging=true
+        dragStart=input.Position
+        dragStartPos=popup.Position
+    end
+end)
+popup.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType==Enum.UserInputType.MouseMovement then
+        local delta=input.Position - dragStart
+        popup.Position=UDim2.new(dragStartPos.X.Scale, dragStartPos.X.Offset+delta.X, dragStartPos.Y.Scale, dragStartPos.Y.Offset+delta.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(input)
+    if dragging and input.UserInputType==Enum.UserInputType.MouseButton1 then
+        dragging=false
+        savePopupState(popup.Position,popup.Visible)
+    end
+end)
+closeBtn.MouseButton1Click:Connect(function()
+    popup.Visible=false
+    savePopupState(popup.Position,false)
+end)
+ajPrioButton.MouseButton1Click:Connect(function()
+    if popup.Visible then
+        popup.Visible=false
+        savePopupState(popup.Position,false)
+    else
+        local pos,_=loadPopupState()
+        popup.Position=pos
+        popup.Visible=true
+        savePopupState(popup.Position,true)
+    end
+end)
+
+local mainLabel=Instance.new("TextLabel")
+mainLabel.Name="MainLabel"
+mainLabel.Parent=popup
+mainLabel.BackgroundTransparency=1
+mainLabel.Position=UDim2.new(0,8,0,36)
+mainLabel.Size=UDim2.new(0,100,0,24)
+mainLabel.Font=Enum.Font.SourceSansBold
+mainLabel.Text="Main"
+mainLabel.TextSize=18
+mainLabel.TextColor3=Color3.fromRGB(255,255,255)
+mainLabel.TextXAlignment=Enum.TextXAlignment.Left
+mainLabel.TextYAlignment=Enum.TextYAlignment.Top
+
+-- X-Ray Switch
+local xraySwitch=Instance.new("Frame")
+xraySwitch.Name="XRaySwitch"
+xraySwitch.Parent=popup
+xraySwitch.Size=UDim2.new(0,52,0,28)
+xraySwitch.Position=UDim2.new(0,8,0,66)
+xraySwitch.BackgroundColor3=Color3.fromRGB(51,51,51)
+xraySwitch.ClipsDescendants=true
+local xrayCorner=Instance.new("UICorner")
+xrayCorner.CornerRadius=UDim.new(1,0)
+xrayCorner.Parent=xraySwitch
+
+local xrayToggle=Instance.new("Frame")
+xrayToggle.Name="ToggleCircle"
+xrayToggle.Parent=xraySwitch
+xrayToggle.Size=UDim2.new(0,28,0,28)
+xrayToggle.Position=UDim2.new(0,0,0,0)
+xrayToggle.BackgroundColor3=Color3.fromRGB(255,255,255)
+local xrayToggleCorner=Instance.new("UICorner")
+xrayToggleCorner.CornerRadius=UDim.new(1,0)
+xrayToggleCorner.Parent=xrayToggle
+
+local xrayLabel=Instance.new("TextLabel")
+xrayLabel.Name="XRayText"
+xrayLabel.Parent=popup
+xrayLabel.BackgroundTransparency=1
+xrayLabel.Position=UDim2.new(0,66,0,66)
+xrayLabel.Size=UDim2.new(0,50,0,28)
+xrayLabel.Font=Enum.Font.SourceSansBold
+xrayLabel.Text="X-Ray"
+xrayLabel.TextSize=18
+xrayLabel.TextColor3=Color3.fromRGB(255,255,255)
+xrayLabel.TextXAlignment=Enum.TextXAlignment.Left
+xrayLabel.TextYAlignment=Enum.TextYAlignment.Center
+
+local toggledXRay=false
+local onColor=Color3.fromRGB(144,238,144)
+local offColor=Color3.fromRGB(51,51,51)
+local tweenInfo=TweenInfo.new(0.2)
+
+local function setXRay(enabled)
+    toggledXRay=enabled
+    TweenService:Create(xrayToggle,tweenInfo,{Position=enabled and UDim2.new(1,-28,0,0) or UDim2.new(0,0,0,0)}):Play()
+    TweenService:Create(xraySwitch,tweenInfo,{BackgroundColor3=enabled and onColor or offColor}):Play()
+
+    local character=Player.Character
+    if not character then return end
+    local hrp=character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    for _, part in pairs(Workspace:GetDescendants()) do
+        if part:IsA("BasePart") and part.Transparency < 1 then
+            if part:IsDescendantOf(character) then
+                part.LocalTransparencyModifier = 0
+            else
+                local vd = hrp.Position.Y - part.Position.Y
+                local hd = (Vector3.new(hrp.Position.X,0,hrp.Position.Z) - Vector3.new(part.Position.X,0,part.Position.Z)).Magnitude
+                if vd > 0 and vd < 1.2 and hd < 4 and part.Anchored then
+                    part.LocalTransparencyModifier = 0
+                else
+                    part.LocalTransparencyModifier = enabled and 0.8 or 0
+                end
+            end
+        end
+    end
+end
+
+xraySwitch.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        setXRay(not toggledXRay)
+    end
+end)
+
+-- Bypass Anti Cheat Switch (visual toggle only)
+local bypassSwitch=Instance.new("Frame")
+bypassSwitch.Name="BypassSwitch"
+bypassSwitch.Parent=popup
+bypassSwitch.Size=UDim2.new(0,52,0,28)
+bypassSwitch.Position=UDim2.new(0,8,0,66+28+5)
+bypassSwitch.BackgroundColor3=Color3.fromRGB(51,51,51)
+bypassSwitch.ClipsDescendants=true
+local bypassCorner=Instance.new("UICorner")
+bypassCorner.CornerRadius=UDim.new(1,0)
+bypassCorner.Parent=bypassSwitch
+
+local bypassToggle=Instance.new("Frame")
+bypassToggle.Name="ToggleCircle"
+bypassToggle.Parent=bypassSwitch
+bypassToggle.Size=UDim2.new(0,28,0,28)
+bypassToggle.Position=UDim2.new(0,0,0,0)
+bypassToggle.BackgroundColor3=Color3.fromRGB(255,255,255)
+local bypassToggleCorner=Instance.new("UICorner")
+bypassToggleCorner.CornerRadius=UDim.new(1,0)
+bypassToggleCorner.Parent=bypassToggle
+
+local bypassLabel=Instance.new("TextLabel")
+bypassLabel.Name="BypassText"
+bypassLabel.Parent=popup
+bypassLabel.BackgroundTransparency=1
+bypassLabel.Position=UDim2.new(0,66,0,66+28+5)
+bypassLabel.Size=UDim2.new(0,250,0,28)
+bypassLabel.Font=Enum.Font.SourceSansBold
+bypassLabel.Text="Bypass Anti Cheat"
+bypassLabel.TextSize=16
+bypassLabel.TextColor3=Color3.fromRGB(255,255,255)
+bypassLabel.TextXAlignment=Enum.TextXAlignment.Left
+bypassLabel.TextYAlignment=Enum.TextYAlignment.Center
+
+local toggledBypass=false
+
+bypassSwitch.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        toggledBypass=not toggledBypass
+        TweenService:Create(bypassToggle,tweenInfo,{Position=toggledBypass and UDim2.new(1,-28,0,0) or UDim2.new(0,0,0,0)}):Play()
+        TweenService:Create(bypassSwitch,tweenInfo,{BackgroundColor3=toggledBypass and onColor or offColor}):Play()
+    end
+end)
+
+-- FPS Devourer Switch (renamed, font size 13)
+local fpsSwitch=Instance.new("Frame")
+fpsSwitch.Name="FPSDevourerSwitch"
+fpsSwitch.Parent=popup
+fpsSwitch.Size=UDim2.new(0,52,0,28)
+fpsSwitch.Position=UDim2.new(0,8,0,66+28*2+10)
+fpsSwitch.BackgroundColor3=Color3.fromRGB(51,51,51)
+fpsSwitch.ClipsDescendants=true
+local fpsCorner=Instance.new("UICorner")
+fpsCorner.CornerRadius=UDim.new(1,0)
+fpsCorner.Parent=fpsSwitch
+
+local fpsToggle=Instance.new("Frame")
+fpsToggle.Name="ToggleCircle"
+fpsToggle.Parent=fpsSwitch
+fpsToggle.Size=UDim2.new(0,28,0,28)
+fpsToggle.Position=UDim2.new(0,0,0,0)
+fpsToggle.BackgroundColor3=Color3.fromRGB(255,255,255)
+local fpsToggleCorner=Instance.new("UICorner")
+fpsToggleCorner.CornerRadius=UDim.new(1,0)
+fpsToggleCorner.Parent=fpsToggle
+
+local fpsLabel=Instance.new("TextLabel")
+fpsLabel.Name="FPSLabel"
+fpsLabel.Parent=popup
+fpsLabel.BackgroundTransparency=1
+fpsLabel.Position=UDim2.new(0,66,0,66+28*2+10)
+fpsLabel.Size=UDim2.new(0,270,0,28)
+fpsLabel.Font=Enum.Font.SourceSansBold
+fpsLabel.Text="FPS DEVOURER Need Dark Matter + Skins"
+fpsLabel.TextSize=13
+fpsLabel.TextColor3=Color3.fromRGB(255,255,255)
+fpsLabel.TextXAlignment=Enum.TextXAlignment.Left
+fpsLabel.TextYAlignment=Enum.TextYAlignment.Center
+
+local toggledFPS=false
+local stopAutoEquipFunc=nil
+
+local function autoEquipDarkMatterSlap()
+    local backpack=Player:WaitForChild("Backpack")
+    local equippedTool=nil
+    local active=true
+    spawn(function()
+        while toggledFPS and active do
+            local tool=backpack:FindFirstChild("Dark Matter Slap") or (Player.Character and Player.Character:FindFirstChild("Dark Matter Slap"))
+            if tool then
+                if tool.Parent~=Player.Character then
+                    tool.Parent=Player.Character
+                end
+                equippedTool=tool
+            end
+            wait(0.01)
+            if equippedTool and equippedTool.Parent==Player.Character then
+                equippedTool.Parent=backpack
+            end
+            wait(0.02)
+        end
+    end)
+    return function()
+        active=false
+        if equippedTool then
+            equippedTool.Parent=backpack
+            equippedTool=nil
+        end
+    end
+end
+
+fpsSwitch.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        toggledFPS=not toggledFPS
+        TweenService:Create(fpsToggle,tweenInfo,{Position=toggledFPS and UDim2.new(1,-28,0,0) or UDim2.new(0,0,0,0)}):Play()
+        TweenService:Create(fpsSwitch,tweenInfo,{BackgroundColor3=toggledFPS and onColor or offColor}):Play()
+        if toggledFPS then
+            stopAutoEquipFunc=autoEquipDarkMatterSlap()
+        else
+            if stopAutoEquipFunc then stopAutoEquipFunc() end
+            stopAutoEquipFunc=nil
+        end
+    end
+end)
+
+-- Anti FPS Devourer Switch (remove accessories toggle on/off)
+local antiFpsSwitch=Instance.new("Frame")
+antiFpsSwitch.Name="AntiFPSDevourerSwitch"
+antiFpsSwitch.Parent=popup
+antiFpsSwitch.Size=UDim2.new(0,52,0,28)
+antiFpsSwitch.Position=UDim2.new(0,8,0,66+28*3+15)
+antiFpsSwitch.BackgroundColor3=Color3.fromRGB(51,51,51)
+antiFpsSwitch.ClipsDescendants=true
+local antiFpsCorner=Instance.new("UICorner")
+antiFpsCorner.CornerRadius=UDim.new(1,0)
+antiFpsCorner.Parent=antiFpsSwitch
+
+local antiFpsToggle=Instance.new("Frame")
+antiFpsToggle.Name="ToggleCircle"
+antiFpsToggle.Parent=antiFpsSwitch
+antiFpsToggle.Size=UDim2.new(0,28,0,28)
+antiFpsToggle.Position=UDim2.new(0,0,0,0)
+antiFpsToggle.BackgroundColor3=Color3.fromRGB(255,255,255)
+local antiFpsToggleCorner=Instance.new("UICorner")
+antiFpsToggleCorner.CornerRadius=UDim.new(1,0)
+antiFpsToggleCorner.Parent=antiFpsToggle
+
+local antiFpsLabel=Instance.new("TextLabel")
+antiFpsLabel.Name="AntiFPSLabel"
+antiFpsLabel.Parent=popup
+antiFpsLabel.BackgroundTransparency=1
+antiFpsLabel.Position=UDim2.new(0,66,0,66+28*3+15)
+antiFpsLabel.Size=UDim2.new(0,250,0,28)
+antiFpsLabel.Font=Enum.Font.SourceSansBold
+antiFpsLabel.Text="Anti FPS Devourer"
+antiFpsLabel.TextSize=16
+antiFpsLabel.TextColor3=Color3.fromRGB(255,255,255)
+antiFpsLabel.TextXAlignment=Enum.TextXAlignment.Left
+antiFpsLabel.TextYAlignment=Enum.TextYAlignment.Center
+
+local toggledAntiFPS=false
+local accessoryConnections={}
+
+local function removeAccessories(character)
+    for _, child in ipairs(character:GetChildren()) do
+        if child:IsA("Accessory") then
+            child:Destroy()
+        end
+    end
+end
+
+local function onPlayerCharacterAdded(player)
+    local conn
+    conn=player.CharacterAdded:Connect(function(character)
+        if toggledAntiFPS then
+            removeAccessories(character)
+        end
+    end)
+    accessoryConnections[player]=conn
+    if player.Character and toggledAntiFPS then
+        removeAccessories(player.Character)
+    end
+end
+
+local function disconnectAntiFps()
+    for _, conn in pairs(accessoryConnections) do
+        conn:Disconnect()
+    end
+    accessoryConnections={}
+end
+
+local function setupAntiFps()
+    for _, player in pairs(Players:GetPlayers()) do
+        onPlayerCharacterAdded(player)
+    end
+    Players.PlayerAdded:Connect(onPlayerCharacterAdded)
+end
+
+setupAntiFps()
+
+antiFpsSwitch.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 then
+        toggledAntiFPS=not toggledAntiFPS
+        TweenService:Create(antiFpsToggle,tweenInfo,{Position=toggledAntiFPS and UDim2.new(1,-28,0,0) or UDim2.new(0,0,0,0)}):Play()
+        TweenService:Create(antiFpsSwitch,tweenInfo,{BackgroundColor3=toggledAntiFPS and onColor or offColor}):Play()
+        if toggledAntiFPS then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player.Character then
+                    removeAccessories(player.Character)
+                end
+            end
+        else
+            disconnectAntiFps()
+            setupAntiFps()
+        end
+    end
+end)
+
+-- New label "Settings" 10 px below Anti FPS Devourer, 5 px from left of GUI
+local settingsLabel = Instance.new("TextLabel")
+settingsLabel.Name = "SettingsLabel"
+settingsLabel.Parent = popup
+settingsLabel.BackgroundTransparency = 1
+settingsLabel.Position = UDim2.new(0, 5, 0, 66 + 28*4 + 25) -- 10 px below Anti FPS Devourer toggle plus toggle height and spacing
+settingsLabel.Size = UDim2.new(0, 100, 0, 24)
+settingsLabel.Font = Enum.Font.SourceSansBold
+settingsLabel.Text = "Settings"
+settingsLabel.TextSize = 18 -- same as Main label
+settingsLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+settingsLabel.TextXAlignment = Enum.TextXAlignment.Left
+settingsLabel.TextYAlignment = Enum.TextYAlignment.Top
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local HttpService = game:GetService("HttpService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Workspace = workspace
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AllButtonsGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+-- Existing GUI and buttons code here (StartJoiner, AJ Prio, etc) unchanged --
+-- [Your existing code above remains as is; omitted here for brevity]
+
+-- PLACE THE Blackhole Helper TOGGLE BUTTON AND GUI SECTION HERE (at the bottom of your above code) --
+
+local helperBtn = Instance.new("TextButton")
+helperBtn.Name = "BlackholeHelperButton"
+helperBtn.Size = UDim2.new(0, 205, 0, 38)
+helperBtn.AnchorPoint = Vector2.new(1, 1)
+helperBtn.Position = UDim2.new(1, -21, 1, -345) -- 21 from right, 345 from bottom
+helperBtn.BackgroundColor3 = Color3.new(0, 0, 0)
+helperBtn.BorderSizePixel = 0
+helperBtn.Text = "Blackhole Helper"
+helperBtn.Font = Enum.Font.SourceSansBold
+helperBtn.TextColor3 = Color3.fromRGB(255, 0, 0)
+helperBtn.TextSize = 13
+local helperBtnCorner = Instance.new("UICorner", helperBtn)
+helperBtnCorner.CornerRadius = UDim.new(0, 10)
+helperBtn.Parent = ScreenGui
+
+local helperGui = Instance.new("Frame")
+helperGui.Name = "BlackholeHelperGui"
+helperGui.Size = UDim2.new(0, 190, 0, 210)
+helperGui.AnchorPoint = Vector2.new(0, 0)
+helperGui.Position = UDim2.new(1, -300, 0, 178) -- initial position 300 from right, 178 from top
+helperGui.BackgroundColor3 = Color3.new(0, 0, 0)
+helperGui.BackgroundTransparency = 0
+helperGui.Visible = false
+helperGui.Parent = ScreenGui
+
+local helperGuiCorner = Instance.new("UICorner", helperGui)
+helperGuiCorner.CornerRadius = UDim.new(0, 10)
+
+local helperGuiStroke = Instance.new("UIStroke", helperGui)
+helperGuiStroke.Color = Color3.fromRGB(255, 255, 0)
+helperGuiStroke.Thickness = 2
+
+local helperTitleLabel = Instance.new("TextLabel")
+helperTitleLabel.Name = "HelperTitleLabel"
+helperTitleLabel.Parent = helperGui
+helperTitleLabel.Size = UDim2.new(1, 0, 0, 32)
+helperTitleLabel.Position = UDim2.new(0, 0, 0, 0)
+helperTitleLabel.BackgroundTransparency = 1
+helperTitleLabel.Font = Enum.Font.SourceSansBold
+helperTitleLabel.TextSize = 15
+helperTitleLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+helperTitleLabel.Text = "BH Helper"
+helperTitleLabel.TextXAlignment = Enum.TextXAlignment.Center
+helperTitleLabel.TextYAlignment = Enum.TextYAlignment.Center
+
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startPos = nil
+local lastPosition = helperGui.Position
+
+helperGui.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = helperGui.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+                lastPosition = helperGui.Position
+            end
+        end)
+    end
+end)
+
+helperGui.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    if dragging and dragInput then
+        local delta = dragInput.Position - dragStart
+        helperGui.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+helperBtn.MouseButton1Click:Connect(function()
+    if helperGui.Visible then
+        helperGui.Visible = false
+    else
+        helperGui.Position = lastPosition or UDim2.new(1, -300, 0, 178)
+        helperGui.Visible = true
+    end
+end)
